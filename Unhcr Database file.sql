@@ -135,7 +135,7 @@ compiling_org, data_series, data_series_label, data_source, ref_area_O
 
 6. Split age_label column with respect to “ for age */
 
--- Dropping unwanted column
+-- Task1: Dropping unwanted column
 alter table unhcr_copy drop column time_period, drop time_period_format,drop time_period_format_label,drop pop_type,drop pop_type_O,drop ref_area_region_unhcr,
 drop ref_area_adm0,drop ref_area_adm1,drop ref_area_adm1_label,drop ref_area_adm2,drop ref_area_adm2_label,drop ref_area_place,drop ref_area_place_label, 
 drop area_ori_region_unhcr,drop area_ori_adm0,drop sex,drop age,drop urbanisation,drop setting,drop area_ori_adm1,drop area_ori_adm1_label,drop area_ori_adm2,
@@ -152,9 +152,9 @@ modify column date_coverage_start date after record_id,
 modify column date_coverage_end date after date_coverage_start;
 
 describe unhcr_copy;
-select * from unhcr_copy limit 10;
+select * from unhcr_copy limit 100;
 
--- Working on the ref_area_adm0_label column
+-- Task2: Working on the ref_area_adm0_label column
 select distinct ref_area_adm0_label from unhcr_copy;
 
 set sql_safe_updates = 0;
@@ -166,4 +166,118 @@ update unhcr_copy set ref_area_adm0_label = case ref_area_adm0_label
                                             when 'Serbia*' then 'Serbia'
                                             else ref_area_adm0_label
                                             end;
+commit;
+
+-- Task3: Working on area_ori_region_unhcr_label column
+select distinct area_ori_region_unhcr_label from unhcr_copy;
+select * from unhcr_copy where pop_type_label like '%IDP%' ;
+
+/* Quick note, when the pop type label states IDP, then it means the area_ori_region_unhcr_label=ref_area_region_unhcr_label
+    and area_ori_adm0_label=ref_area_adm0_label*/
+set sql_safe_updates = 0;
+start transaction;
+update unhcr_copy set area_ori_region_unhcr_label = ref_area_region_unhcr_label where pop_type_label like '%IDP%'; 
+
+start transaction;
+update unhcr_copy set area_ori_region_unhcr_label = 'Unspecified' where area_ori_region_unhcr_label = 'Total'; 
+
+start transaction;
+update unhcr_copy set area_ori_region_unhcr_label = 'Unspecified' where area_ori_region_unhcr_label = 'Stateless/Unspecified';
+commit;
+
+select * from unhcr_copy limit 100;
+
+-- Task4: Working on the area_ori_adm0_label column
+select distinct area_ori_adm0_label from unhcr_copy;
+
+start transaction;
+update unhcr_copy set area_ori_adm0_label = case area_ori_adm0_label
+											when 'Netherlands (Kingdom of the)' then 'Netherlands'
+                                            when 'Serbia*' then 'Serbia'
+                                            when 'TÃ¼rkiye' then 'Turkiye'
+                                            when 'CÃ´te d''Ivoire' then 'Cote d''Ivore'
+                                            else area_ori_adm0_label
+                                            end;
+                                            
+select * from unhcr_copy where area_ori_adm0_label in ('Netherlands (Kingdom of the)','Serbia*','TÃ¼rkiye','CÃ´te d''Ivoire'); -- No more errors
+select distinct area_ori_adm0_label from unhcr_copy;
+commit;
+
+select * from unhcr_copy where area_ori_adm0_label = 'Total';  
+-- We have to make area_ori_adm0_label=ref_area_adm0_label where pop_type_label like IDP and isTotal 
+
+start transaction;
+update unhcr_copy set area_ori_adm0_label = ref_area_adm0_label where pop_type_label like '%IDP%' and area_ori_adm0_label = 'Total';
+
+select * from unhcr_copy where area_ori_adm0_label = 'Total'; -- Now we make the last total to be Unspecified since it falls under Naturalized refugees
+
+start transaction;
+update unhcr_copy set area_ori_adm0_label = 'Unspecified' where pop_type_label = 'Naturalized refugees' and area_ori_adm0_label = 'Total';
+commit;
+
+-- Task5: Working on the sex_label column, Urbanisation_label column, setting_label column
+-- Sex label column first
+select * from unhcr_copy limit 100;
+select distinct sex_label from unhcr_copy;
+select count(*) from unhcr_copy where sex_label='Total'; -- 18
+
+start transaction;
+update unhcr_copy set sex_label = 'Unspecified' where sex_label='Total';
+commit;
+
+-- Urbanisation_label column
+select distinct Urbanisation_label from unhcr_copy;
+select count(*) from unhcr_copy where Urbanisation_label='Total'; -- 19
+
+start transaction;
+update unhcr_copy set Urbanisation_label = 'Unspecified' where Urbanisation_label='Total';
+commit;
+
+-- setting_label column
+select distinct setting_label from unhcr_copy;
+select count(*) from unhcr_copy where setting_label='Total'; -- 24
+
+start transaction;
+update unhcr_copy set setting_label = 'Unspecified' where setting_label='Total';
+commit;
+
+select * from unhcr_copy limit 200;
+
+-- Task6: Working on the age column
+-- First I create a new column for the splitting
+alter table unhcr_copy add column age text after age_label;
+select * from unhcr_copy limit 50;
+
+select age_label, replace(age_label,'â€“',' - ') as age from unhcr_copy;
+
+start transaction;
+update unhcr_copy set age = replace(age_label,'â€“',' - ');
+select * from unhcr_copy limit 50;
+select distinct age from unhcr_copy;  -- Now there's a total that needs to be addressed as well
+
+select * from unhcr_copy where age='Total';  -- Now we convert to unspecified
+start transaction;
+update unhcr_copy set age = 'Unspecified ' where age='Total';  -- I used the Unspecified from the column itself because there is a space. Trim afterwards
+
+select distinct age from unhcr_copy;
+commit;
+
+select * from unhcr_copy limit 50;
+
+-- Dropping unwanted columns
+alter table unhcr_copy drop column age_label, drop column deviations_label, drop column compiling_org_label;
+select * from unhcr_copy limit 50;
+
+-- Trimming all columns for space
+start transaction;
+update unhcr_copy set pop_type_label = trim(pop_type_label);
+update unhcr_copy set ref_area_region_unhcr_label = trim(ref_area_region_unhcr_label);
+update unhcr_copy set ref_area_adm0_label = trim(ref_area_adm0_label);
+update unhcr_copy set area_ori_region_unhcr_label = trim(area_ori_region_unhcr_label);
+update unhcr_copy set area_ori_adm0_label = trim(area_ori_adm0_label);
+update unhcr_copy set sex_label = trim(sex_label);
+update unhcr_copy set age = trim(age);
+update unhcr_copy set urbanisation_label = trim(urbanisation_label);
+update unhcr_copy set setting_label = trim(setting_label);
+update unhcr_copy set data_source_label = trim(data_source_label);
 commit;
